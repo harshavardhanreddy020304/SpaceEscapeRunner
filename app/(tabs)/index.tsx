@@ -1,98 +1,540 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  Dimensions,
+} from "react-native";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { LinearGradient } from "expo-linear-gradient";
+
+const SCREEN_WIDTH = Dimensions.get("window").width;
+const SCREEN_HEIGHT = Dimensions.get("window").height;
+
+const SHIP_WIDTH = 76;
+const SHIP_HEIGHT = 70;
+
+const ASTEROID_SIZE = 42;
+
+const MOVE_DISTANCE = 25;
+const FALL_SPEED = 6;
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [score, setScore] = useState(0);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const [highScore, setHighScore] = useState(0);
+
+  const [gameStarted, setGameStarted] = useState(false);
+
+  const [gameOver, setGameOver] = useState(false);
+
+  const [shipX, setShipX] = useState(
+    (SCREEN_WIDTH - SHIP_WIDTH) / 2
+  );
+
+  const [asteroidX, setAsteroidX] = useState(
+    Math.random() * (SCREEN_WIDTH - ASTEROID_SIZE)
+  );
+
+  const [asteroidY, setAsteroidY] = useState(0);
+
+  const shipY = SCREEN_HEIGHT - 120 - SHIP_HEIGHT;
+
+  useEffect(() => {
+    const loadHighScore = async () => {
+      const saved = await AsyncStorage.getItem("HIGH_SCORE");
+
+      if (saved) {
+        setHighScore(Number(saved));
+      }
+    };
+
+    loadHighScore();
+  }, []);
+
+  const moveLeft = () => {
+    if (!gameStarted || gameOver) return;
+
+    setShipX((current) =>
+      Math.max(0, current - MOVE_DISTANCE)
+    );
+  };
+
+  const moveRight = () => {
+    if (!gameStarted || gameOver) return;
+
+    setShipX((current) =>
+      Math.min(
+        SCREEN_WIDTH - SHIP_WIDTH,
+        current + MOVE_DISTANCE
+      )
+    );
+  };
+
+  const startGame = () => {
+    setScore(0);
+
+    setGameOver(false);
+
+    setGameStarted(true);
+
+    setShipX((SCREEN_WIDTH - SHIP_WIDTH) / 2);
+
+    setAsteroidY(0);
+
+    setAsteroidX(
+      Math.random() * (SCREEN_WIDTH - ASTEROID_SIZE)
+    );
+  };
+
+
+  const restartGame = () => {
+    startGame();
+  };
+
+
+  useEffect(() => {
+    if (!gameStarted || gameOver) return;
+
+    const timer = setInterval(() => {
+      setAsteroidY((currentY) => {
+        const nextY = currentY + FALL_SPEED;
+
+        const asteroidLeft = asteroidX;
+        const asteroidRight = asteroidX + ASTEROID_SIZE;
+
+        const asteroidTop = nextY;
+        const asteroidBottom = nextY + ASTEROID_SIZE;
+
+        const shipLeft = shipX;
+        const shipRight = shipX + SHIP_WIDTH;
+
+        const shipTop = shipY;
+        const shipBottom = shipY + SHIP_HEIGHT;
+
+        const collision =
+          asteroidRight > shipLeft &&
+          asteroidLeft < shipRight &&
+          asteroidBottom > shipTop &&
+          asteroidTop < shipBottom;
+
+        if (collision) {
+          if (score > highScore) {
+            setHighScore(score);
+
+            AsyncStorage.setItem(
+              "HIGH_SCORE",
+              score.toString()
+            );
+          }
+
+          setGameOver(true);
+
+          return currentY;
+        }
+
+        if (nextY > SCREEN_HEIGHT) {
+          setScore((s) => s + 1);
+
+          setAsteroidX(
+            Math.random() *
+            (SCREEN_WIDTH - ASTEROID_SIZE)
+          );
+
+          return 0;
+        }
+
+        return nextY;
+      });
+    }, 30);
+
+    return () => clearInterval(timer);
+  }, [
+    asteroidX,
+    shipX,
+    score,
+    highScore,
+    gameStarted,
+    gameOver,
+  ]);
+
+  return (
+    <LinearGradient
+      colors={["#020617", "#0F172A", "#1E3A8A"]}
+      style={styles.container}
+    >
+
+      <Text style={styles.title}>
+        Space Escape Runner
+      </Text>
+
+      <View style={styles.scoreCard}>
+
+        <Text style={styles.scoreTitle}>
+          SCORE
+        </Text>
+
+        <Text style={styles.scoreValue}>
+          {score}
+        </Text>
+
+        <Text style={styles.highScore}>
+          High Score : {highScore}
+        </Text>
+
+      </View>
+
+      {!gameStarted && (
+
+        <Pressable
+          style={styles.button}
+          onPress={startGame}
+        >
+
+          <Text style={styles.buttonText}>
+            Start Game
+          </Text>
+
+        </Pressable>
+
+      )}
+
+      {gameStarted && (
+
+        <View
+          style={[
+            styles.asteroid,
+            {
+              left: asteroidX,
+              top: asteroidY,
+            },
+          ]}
+        >
+
+          <View style={styles.crater} />
+
+          <View style={styles.smallCrater} />
+
+        </View>
+
+      )}
+      <View
+        style={[
+          styles.spaceship,
+          {
+            left: shipX,
+          },
+        ]}
+      >
+
+        <View style={styles.leftWing} />
+
+        <View style={styles.shipBody}>
+
+          <View style={styles.window} />
+
+        </View>
+
+        <View style={styles.rightWing} />
+
+        <View style={styles.engine} />
+
+        <View style={styles.flame} />
+
+      </View>
+      {gameStarted && !gameOver && (
+
+        <View style={styles.controls}>
+
+          <Pressable
+            style={styles.controlButton}
+            onPress={moveLeft}
+          >
+
+            <Text style={styles.buttonText}>
+              Move Left
+            </Text>
+
+          </Pressable>
+
+          <Pressable
+            style={styles.controlButton}
+            onPress={moveRight}
+          >
+
+            <Text style={styles.buttonText}>
+              Move Right
+            </Text>
+
+          </Pressable>
+
+        </View>
+
+      )}
+      {gameOver && (
+
+        <View style={styles.gameOverBox}>
+
+          <Text style={styles.gameOver}>
+            💥 GAME OVER
+          </Text>
+
+          <Text style={styles.finalScore}>
+            Final Score
+          </Text>
+
+          <Text style={styles.scoreValue}>
+            {score}
+          </Text>
+
+          <Pressable
+            style={styles.restartButton}
+            onPress={restartGame}
+          >
+
+            <Text style={styles.buttonText}>
+              Play Again
+            </Text>
+
+          </Pressable>
+
+        </View>
+
+      )}
+
+    </LinearGradient>
+
   );
 }
 
+
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
+    alignItems: "center",
+    paddingTop: 60,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+
+  title: {
+    fontSize: 34,
+    fontWeight: "bold",
+    color: "#FFFFFF",
+    marginBottom: 20,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+
+  scoreCard: {
+    width: 220,
+    backgroundColor: "#1E293B",
+    borderRadius: 18,
+    padding: 18,
+    alignItems: "center",
+    marginBottom: 30,
+
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+
+    elevation: 8,
+  },
+
+  scoreTitle: {
+    color: "#94A3B8",
+    fontSize: 16,
+    letterSpacing: 1,
+  },
+
+  scoreValue: {
+    fontSize: 40,
+    fontWeight: "bold",
+    color: "#FFFFFF",
+    marginTop: 5,
+  },
+
+  highScore: {
+    marginTop: 10,
+    fontSize: 18,
+    color: "#FACC15",
+    fontWeight: "600",
+  },
+
+  button: {
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 40,
+    paddingVertical: 16,
+    borderRadius: 16,
+
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+
+    elevation: 8,
+  },
+
+  buttonText: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "bold",
+  },
+
+  spaceship: {
+    position: "absolute",
+    bottom: 110,
+    flexDirection: "row",
+    alignItems: "flex-end",
+  },
+
+  shipBody: {
+    width: 36,
+    height: 70,
+    backgroundColor: "#E5E7EB",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  window: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#38BDF8",
+  },
+
+  leftWing: {
+    width: 20,
+    height: 34,
+    backgroundColor: "#60A5FA",
+    marginRight: 2,
+    borderTopLeftRadius: 16,
+  },
+
+  rightWing: {
+    width: 20,
+    height: 34,
+    backgroundColor: "#60A5FA",
+    marginLeft: 2,
+    borderTopRightRadius: 16,
+  },
+
+  engine: {
+    position: "absolute",
+    bottom: -4,
+    left: 30,
+    width: 12,
+    height: 8,
+    backgroundColor: "#94A3B8",
+  },
+
+  flame: {
+    position: "absolute",
+    bottom: -18,
+    left: 31,
+    width: 10,
+    height: 18,
+    borderRadius: 5,
+    backgroundColor: "#FB923C",
+  },
+
+  asteroid: {
+    position: "absolute",
+    width: ASTEROID_SIZE,
+    height: ASTEROID_SIZE,
+    borderRadius: ASTEROID_SIZE / 2,
+    backgroundColor: "#7C5A35",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  crater: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: "#5B4630",
+  },
+
+  smallCrater: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#4B3825",
+  },
+
+  controls: {
+    position: "absolute",
+    bottom: 20,
+    flexDirection: "row",
+    gap: 20,
+  },
+
+  controlButton: {
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 28,
+    paddingVertical: 15,
+    borderRadius: 18,
+
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+
+    elevation: 8,
+  },
+
+  gameOverBox: {
+    position: "absolute",
+    top: "35%",
+    backgroundColor: "#1E293B",
+    padding: 25,
+    borderRadius: 20,
+    alignItems: "center",
+
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    shadowOffset: {
+      width: 0,
+      height: 6,
+    },
+
+    elevation: 10,
+  },
+
+  gameOver: {
+    color: "#EF4444",
+    fontSize: 34,
+    fontWeight: "bold",
+    marginBottom: 10,
+  },
+
+  finalScore: {
+    color: "#FFFFFF",
+    fontSize: 22,
+    marginBottom: 10,
+  },
+
+  restartButton: {
+    marginTop: 20,
+    backgroundColor: "#22C55E",
+    paddingHorizontal: 30,
+    paddingVertical: 14,
+    borderRadius: 14,
   },
 });
